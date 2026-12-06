@@ -1,0 +1,16 @@
+{
+  "versionCode": 56,
+  "versionName": "1.0.55",
+  "apkUrl": "https://raw.githubusercontent.com/shileyuan2/HGTV/v1.0.55/apk/hgtv.apk",
+  "apkSha256": "cc94a8be840437ee787021451d1d7ad6196ecc92b12a15d5ec1dba0e9bc554e9",
+  "apkSize": 5261823,
+  "force": false,
+  "notes": "广告过滤强化：四重判据 + 安全阀，设置页可开关",
+  "changelog": [
+    "广告识别升级为四重判据：转码注入标记（# ppvod-ad-injected）、广告词库、分片文件名（ad0.ts/gg_01.ts/preroll.mp4）、整组跨目录",
+    "新增安全阀：若过滤会删掉超过四成正片内容，整条清单原样放过，宁漏不误删",
+    "加密流保护：删掉的广告组若带密钥/字节范围标签一并清除，不影响后续正片解密",
+    "播放前顶部提示「本片已屏蔽 N 条广告（M 秒）」，命中记录写入扩展日志",
+    "设置页新增「过滤源内广告」开关，默认开启"
+  ]
+}

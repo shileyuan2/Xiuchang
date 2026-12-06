@@ -74,7 +74,8 @@ class HuangguoApi(
 
     /** 详情比列表多给 episodes 数组，用来确认实际可播集数。 */
     suspend fun detail(id: Int): Drama? = withContext(Dispatchers.IO) {
-        val obj = runCatching { json.parseToJsonElement(get("$baseUrl/api/videos/$id")).jsonObject }
+        val raw = get("$baseUrl/api/videos/$id") ?: return@withContext null
+        val obj = runCatching { json.parseToJsonElement(raw).jsonObject }
             .getOrNull()?.get("data")?.jsonObjectOrNull() ?: return@withContext null
         obj.toDrama()
     }

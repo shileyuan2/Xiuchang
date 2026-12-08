@@ -21,26 +21,25 @@ import java.util.concurrent.TimeUnit
  */
 object UpdateMirrors {
 
-    private const val OWNER = "shileyuan2"
-    private const val REPO = "HGTV"
-    private const val TAG = "HgtvUpdate"
+    private const val TAG = "XiuchangUpdate"
 
-    private const val RAW_PATH = "$OWNER/$REPO/main/update.json"
+    /** 自有更新源：本机内网共享目录 + HTTP 服务提供的 version.json。 */
+    const val LAN_MANIFEST_URL = "http://192.168.1.113:8899/version.json"
+
+    /** 云端更新源：GitHub 仓库根目录的版本清单。 */
+    const val GITHUB_MANIFEST_RAW = "https://raw.githubusercontent.com/shileyuan2/Xiuchang/main/version.json"
 
     /**
-     * 版本清单候选。实测（2026-12）ghproxy.net 已失效，换用 ghfast.top。
-     * 顺序仅为展示，实际是并发探测取最快。
+     * 版本清单候选。GitHub 直连排第一，不通时落到国内代理 / jsdelivr，内网源作兜底。
+     * 并发探测，取先拿到有效清单的那份。
      */
     val manifestUrls: List<String> = listOf(
-        "https://raw.githubusercontent.com/$RAW_PATH",
-        "https://cdn.jsdelivr.net/gh/$OWNER/$REPO@main/update.json",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/$RAW_PATH",
-        "https://ghfast.top/https://raw.githubusercontent.com/$RAW_PATH",
-        "https://fastly.jsdelivr.net/gh/$OWNER/$REPO@main/update.json",
-        "https://gcore.jsdelivr.net/gh/$OWNER/$REPO@main/update.json",
-        "https://testingcf.jsdelivr.net/gh/$OWNER/$REPO@main/update.json",
-        "https://hub.gitmirror.com/https://raw.githubusercontent.com/$RAW_PATH",
-        "https://ghps.cc/https://raw.githubusercontent.com/$RAW_PATH",
+        GITHUB_MANIFEST_RAW,
+        "https://cdn.jsdelivr.net/gh/shileyuan2/Xiuchang@main/version.json",
+        "https://fastly.jsdelivr.net/gh/shileyuan2/Xiuchang@main/version.json",
+        "https://gh-proxy.com/$GITHUB_MANIFEST_RAW",
+        "https://ghfast.top/$GITHUB_MANIFEST_RAW",
+        LAN_MANIFEST_URL,
     )
 
     /**
@@ -169,5 +168,5 @@ object UpdateMirrors {
     private fun manifestVersionCode(raw: String): Long =
         Regex("\"versionCode\"\\s*:\\s*(\\d+)").find(raw)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
 
-    private const val USER_AGENT = "HGTV-Android"
+    private const val USER_AGENT = "Xiuchang-Android"
 }

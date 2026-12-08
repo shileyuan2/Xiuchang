@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 /** 一部短剧。字段全部来自黄果列表/详情接口，缺字段时给安全默认值。 */
 data class Drama(
@@ -80,6 +81,31 @@ class HuangguoApi(
             val raw = get("$baseUrl/api/videos?page=$page&size=$size&sort=$sort")
             parseItems(raw)
         }
+
+    /**
+     * 随机推荐一批剧。
+     *
+     * 原来的上下滑一直是 `sort=hot` 的第 1 页、第 2 页……，用户体感就是"每次都是排行榜第一"。
+     * 这里改成随机挑页 + 随机排序维度，合并后去重、打乱，再排除已经推过的剧。
+     * 命中的页全被排除时换一组随机页再试，最多三轮。
+     */
+    suspend fun randomFeed(
+        count: Int,
+        excludeIds: Set<Int> = emptySet(),
+        pageSize: Int = 20,
+    ): List<Drama> = withContext(Dispatchers.IO) {
+        repeat(3) {
+            val sort = SORTS[Random.nextInt(SORTS.size)]
+            val pages = listOf(Random.nextInt(1, MAX_RANDOM_PAGE + 1), Random.nextInt(1, MAX_RANDOM_PAGE + 1))
+            val list = pages
+                .flatMap { page -> runCatching { feed(page, pageSize, sort) }.getOrNull().orEmpty() }
+                .filter { it.id != 0 && it.id !in excludeIds }
+                .distinctBy { it.id }
+                .shuffled()
+            if (list.isNotEmpty()) return@withContext list.take(count)
+        }
+        emptyList()
+    }
 
     /** 题材分组：`GET /api/tags`，返回 categories[].tags[]，用来做筛选面板的选项。 */
     suspend fun tagGroups(): List<TagGroup> = withContext(Dispatchers.IO) {
@@ -219,5 +245,9 @@ class HuangguoApi(
         const val BROWSER_UA =
             "Mozilla/5.0 (Linux; Android 12; SM-S9080) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0.0.0 Mobile Safari/537.36"
+
+        /** 随机推荐时允许翻到的最深页，太深的页基本没有内容。 */
+        private const val MAX_RANDOM_PAGE = 8
+        private val SORTS = listOf("hot", "new", "collect")
     }
 }

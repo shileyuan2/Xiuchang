@@ -78,15 +78,18 @@ class RecommendViewModel : ViewModel() {
         loading = true
         error = null
         viewModelScope.launch {
-            val next = page + 1
-            val list = runCatching { api.feed(next, PAGE_SIZE, DramaFeedViewModel.SORT_HOT) }.getOrNull()
-            if (list.isNullOrEmpty()) {
+            // 随机推荐：原来按热门排行榜第 1 页、第 2 页往下铺，上滑永远是排行榜第 N 部。
+            var list = runCatching { api.randomFeed(PAGE_SIZE, dramas.map { it.id }.toSet()) }
+                .getOrNull().orEmpty()
+            if (list.isEmpty() && dramas.isNotEmpty()) {
+                list = runCatching { api.randomFeed(PAGE_SIZE, emptySet()) }.getOrNull().orEmpty()
+            }
+            if (list.isEmpty()) {
                 endReached = true
                 if (dramas.isEmpty()) error = "加载失败，点一下重试"
             } else {
-                page = next
+                page++
                 dramas = (dramas + list).distinctBy { it.id }
-                if (list.size < PAGE_SIZE) endReached = true
             }
             loading = false
         }

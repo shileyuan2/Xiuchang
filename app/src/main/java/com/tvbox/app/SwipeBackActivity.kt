@@ -23,9 +23,10 @@ abstract class SwipeBackActivity : HomeSwipeActivity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                tracking = true
                 startX = ev.x
                 startY = ev.y
+                // 只在允许的区域里跟踪，比如播放页把底部让给了快进快退。
+                tracking = swipeBackAreaContains(startY)
             }
 
             MotionEvent.ACTION_UP -> if (tracking) {
@@ -43,6 +44,9 @@ abstract class SwipeBackActivity : HomeSwipeActivity() {
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    /** 左右滑返回的生效竖向区间，默认整屏。子类可以收窄，避开自己的手势区。 */
+    protected open fun swipeBackAreaContains(y: Float): Boolean = true
 
     /** 默认就是返回上一层；子类想换行为可以覆写。 */
     protected open fun onSwipeBack() {

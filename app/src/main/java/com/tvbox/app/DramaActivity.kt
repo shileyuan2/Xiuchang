@@ -46,6 +46,15 @@ class DramaActivity : SwipeBackActivity() {
 
     companion object {
         const val EXTRA_DRAMA_ID = "extra_drama_id"
+
+        /** 左右滑返回只在屏幕中段生效；底部留给快进/快退。 */
+        private const val SWIPE_BACK_TOP_RATIO = 0.22f
+        private const val SWIPE_BACK_BOTTOM_RATIO = 0.72f
+    }
+
+    override fun swipeBackAreaContains(y: Float): Boolean {
+        val height = resources.displayMetrics.heightPixels.toFloat()
+        return y >= height * SWIPE_BACK_TOP_RATIO && y <= height * SWIPE_BACK_BOTTOM_RATIO
     }
 
     private fun hideSystemBars() {

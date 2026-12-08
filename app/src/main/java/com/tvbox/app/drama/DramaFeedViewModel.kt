@@ -32,6 +32,10 @@ class DramaFeedViewModel : ViewModel() {
     private var endReached = false
     private var started = false
 
+    /** 已经铺进流的剧，随机取新剧时排除掉，避免反复推同几部。 */
+    private val seenDramaIds = mutableSetOf<Int>()
+    private var emptyRounds = 0
+
     /** 从找剧页点进来时只播这一部；0 表示全站流。 */
     private var singleDramaId = 0
 
@@ -45,18 +49,23 @@ class DramaFeedViewModel : ViewModel() {
         sort = sortKey
         page = 0
         endReached = false
+        emptyRounds = 0
+        seenDramaIds.clear()
         items = emptyList()
         error = null
         loadMore()
     }
 
-    /** 只播一部剧：拉详情，按集数铺满竖向流。 */
+    /** 只播一部剧：拉详情，按集数铺满竖向流；大结局后继续接随机推荐。 */
     fun openDrama(id: Int) {
         if (id <= 0) return
         singleDramaId = id
         started = true
         page = 0
-        endReached = true
+        endReached = false
+        emptyRounds = 0
+        seenDramaIds.clear()
+        seenDramaIds += id
         items = emptyList()
         error = null
         loading = true
@@ -82,14 +91,24 @@ class DramaFeedViewModel : ViewModel() {
         loading = true
         error = null
         viewModelScope.launch {
-            val next = page + 1
-            val list = runCatching { api.feed(next, PAGE_SIZE, sort) }.getOrNull()
-            if (list.isNullOrEmpty()) {
-                endReached = true
-                if (items.isEmpty()) error = "加载失败，点一下重试"
+            // 随机推荐：不再按排行榜第 1 页、第 2 页的顺序铺，改成随机挑剧、打乱后接在后面。
+            var batch = runCatching { api.randomFeed(BATCH_DRAMAS, seenDramaIds.toSet()) }.getOrNull().orEmpty()
+            if (batch.isEmpty() && seenDramaIds.isNotEmpty()) {
+                // 看得足够多、候选都被排除时，重置已看集合再随机一轮，别让流走不下去。
+                seenDramaIds.clear()
+                batch = runCatching { api.randomFeed(BATCH_DRAMAS, emptySet()) }.getOrNull().orEmpty()
+            }
+            if (batch.isEmpty()) {
+                emptyRounds++
+                if (emptyRounds >= 2) {
+                    endReached = true
+                    if (items.isEmpty()) error = "加载失败，点一下重试"
+                }
             } else {
-                page = next
-                items = items + list.flatMap { drama ->
+                emptyRounds = 0
+                page++
+                seenDramaIds += batch.map { it.id }
+                items = items + batch.flatMap { drama ->
                     (1..drama.episodeTotal).map { ep -> FeedItem(drama, ep) }
                 }
             }
@@ -130,6 +149,9 @@ class DramaFeedViewModel : ViewModel() {
         const val SORT_NEW = "new"
         const val SORT_COLLECT = "collect"
         private const val PAGE_SIZE = 20
+
+        /** 每次随机追加的剧数，一屏一集，太多会一次铺很长。 */
+        private const val BATCH_DRAMAS = 4
         private const val STREAM_TTL_MS = 20 * 60 * 1000L
     }
 }

@@ -8,7 +8,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +75,17 @@ import com.tvbox.app.FullscreenPlayerActivity
 private val Accent = Color(0xFFFF2C55)
 private val SheetColor = Color(0xFF141414)
 
+/** 底部快进/快退手势区的高度占比，与 DramaActivity 的左右滑返回区间对齐。 */
+private const val SEEK_GESTURE_HEIGHT_RATIO = 0.28f
+/** 整屏宽度对应的可拖动时长：从左拖到右约 90 秒。 */
+private const val SEEK_SPAN_MS = 90_000f
+
+/** 把毫秒格式化成 mm:ss。 */
+private fun formatSeekTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) + 500L) / 1000L
+    return String.format("%02d:%02d", total / 60, total % 60)
+}
+
 /**
  * 秀场主界面：竖屏沉浸流。
  *
@@ -108,6 +121,8 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     var currentUrl by remember { mutableStateOf("") }
     // 播放页的文字层（顶部导航、剧名/集数/简介、右侧按钮、进度条）默认全部隐藏，轻点才浮现。
     var uiVisible by remember { mutableStateOf(false) }
+    // 底部左右滑快进/快退时的提示文字，松手 1 秒后自动消失。
+    var seekHint by remember { mutableStateOf<String?>(null) }
 
     val fullscreenLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -284,6 +299,78 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                     // 触发重新播放：把当前页重置一下即可，effect 里会重新取地址。
                     scope.launch { pagerState.animateScrollToPage(page) }
                 },
+            )
+        }
+
+        // 底部快进/快退：右滑前进、左滑后退。只有文字层收起时才启用，
+        // 免得和底部的「选集 / 倍速 / 全屏观看」按钮抢点击。
+        if (!uiVisible && feedItems.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(SEEK_GESTURE_HEIGHT_RATIO)
+                    .pointerInput(currentPage) {
+                        var base = 0L
+                        var delta = 0L
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                base = exo.currentPosition.coerceAtLeast(0L)
+                                delta = 0L
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                // 整屏宽度约等于 90 秒；左右拖动按比例映射成秒数。
+                                delta += (dragAmount / size.width * SEEK_SPAN_MS).toLong()
+                                val duration = exo.duration
+                                val target = if (duration > 0) {
+                                    (base + delta).coerceIn(0L, duration)
+                                } else {
+                                    (base + delta).coerceAtLeast(0L)
+                                }
+                                seekHint = buildString {
+                                    append(if (delta >= 0) "快进 " else "快退 ")
+                                    append(formatSeekTime(kotlin.math.abs(delta)))
+                                    append("  ")
+                                    append(formatSeekTime(target))
+                                    if (duration > 0) append(" / ").append(formatSeekTime(duration))
+                                }
+                            },
+                            onDragEnd = {
+                                val duration = exo.duration
+                                val target = if (duration > 0) {
+                                    (base + delta).coerceIn(0L, duration)
+                                } else {
+                                    (base + delta).coerceAtLeast(0L)
+                                }
+                                exo.seekTo(target)
+                                delta = 0L
+                                scope.launch {
+                                    delay(1000)
+                                    seekHint = null
+                                }
+                            },
+                            onDragCancel = {
+                                delta = 0L
+                                seekHint = null
+                            },
+                        )
+                    },
+            )
+        }
+
+        seekHint?.let { hint ->
+            Text(
+                text = hint,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 150.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 

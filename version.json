@@ -1,13 +1,13 @@
 {
-  "versionCode": 19,
-  "versionName": "0.4.5",
-  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.5/xiuchang_v0.4.5.apk",
-  "apkSha256": "33f7367f94a64491f9d23c7b725a44de5814c5e96682849a3ffb937d689a6307",
+  "versionCode": 20,
+  "versionName": "0.4.6",
+  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.6/xiuchang_v0.4.6.apk",
+  "apkSha256": "91cd3c7dab256774f9a5131b301b1bd2016eb0b7fa6fabfbb0facccb2b53a500",
   "apkSize": 4722350,
   "force": false,
   "changelog": [
-    "对接家里 NAS 的 AppHub 更新服务（192.168.1.105:8090），局域网内秒级检查更新",
-    "兼容 AppHub 的 latest.json 清单格式（url/size/notes 字段）",
-    "NAS 不在线时自动回落 GitHub 源"
+    "上下滑换剧改为随机推荐，不再每次从排行榜第一开始",
+    "播放页底部：右滑快进、左滑快退，整屏宽度约 90 秒",
+    "左右滑返回上一页保留，手势范围收在屏幕中段，底部让给快进快退"
   ]
 }

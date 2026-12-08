@@ -124,7 +124,7 @@ class DefaultAppUpdateRepository(
                 val id = try {
                     val availableManager = manager ?: throw IOException("系统下载组件不可用")
                     availableManager.enqueue(DownloadManager.Request(Uri.parse(update.apkUrl))
-                        .setTitle("HGTV ${update.versionName}")
+                        .setTitle("秀场 ${update.versionName}")
                         .setDescription("应用更新正在后台下载")
                         .setMimeType("application/vnd.android.package-archive")
                         .addRequestHeader("User-Agent", USER_AGENT)
@@ -135,8 +135,13 @@ class DefaultAppUpdateRepository(
                     0L
                 }
                 PendingSystemDownload(id, target.absolutePath, UpdateManifestDto(
-                    update.versionCode, update.versionName, update.apkUrl, update.apkSha256,
-                    update.apkSize, update.force, update.changelog,
+                    versionCode = update.versionCode,
+                    versionName = update.versionName,
+                    apkUrl = update.apkUrl,
+                    apkSha256 = update.apkSha256,
+                    apkSize = update.apkSize,
+                    force = update.force,
+                    changelog = update.changelog,
                 ), appDownloader = id == 0L).also(::saveTask)
             }
         }
@@ -234,7 +239,7 @@ class DefaultAppUpdateRepository(
         val source = File(apkPath)
         verifyUpdateApk(source, task.manifest.apkSize, task.manifest.apkSha256)
         val version = task.manifest.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        UpdateApkExporter(appContext).save(source, destination, "HGTV-v$version.apk")
+        UpdateApkExporter(appContext).save(source, destination, "秀场-v$version.apk")
     }
 
     private fun readTask(): PendingSystemDownload? {
@@ -257,14 +262,17 @@ internal fun parseAppUpdateManifest(
 ): AppUpdate? {
     val dto = json.decodeFromString<UpdateManifestDto>(raw.trimStart('\uFEFF'))
     if (dto.versionCode <= currentVersionCode) return null
+    // 兼容两种清单：GitHub 版（apkUrl/apkSize/changelog 数组）与 NAS AppHub 版（url/size/notes）
+    val changelog = dto.changelog.map { it.trim() }.filter { it.isNotBlank() }
+        .ifEmpty { dto.notes.split('\n', '|', '；').map { it.trim() }.filter { it.isNotBlank() } }
     return AppUpdate(
         versionCode = dto.versionCode,
         versionName = dto.versionName.trim(),
-        apkUrl = dto.apkUrl.trim(),
+        apkUrl = dto.apkUrl.trim().ifBlank { dto.url.trim() },
         apkSha256 = dto.apkSha256.trim(),
-        apkSize = dto.apkSize.coerceAtLeast(0L),
+        apkSize = (if (dto.apkSize > 0) dto.apkSize else dto.size).coerceAtLeast(0L),
         force = dto.force,
-        changelog = dto.changelog.map { it.trim() }.filter { it.isNotBlank() },
+        changelog = changelog,
     )
 }
 
@@ -272,15 +280,18 @@ internal fun parseAppUpdateManifest(
 private data class UpdateManifestDto(
     @SerialName("versionCode") val versionCode: Long,
     @SerialName("versionName") val versionName: String,
-    @SerialName("apkUrl") val apkUrl: String,
+    @SerialName("apkUrl") val apkUrl: String = "",
+    @SerialName("url") val url: String = "",
     @SerialName("apkSha256") val apkSha256: String = "",
     @SerialName("apkSize") val apkSize: Long = 0,
+    @SerialName("size") val size: Long = 0,
     @SerialName("force") val force: Boolean = false,
     @SerialName("changelog") val changelog: List<String> = emptyList(),
+    @SerialName("notes") val notes: String = "",
 )
 
-private const val UPDATE_MANIFEST_URL = "https://gitee.com/zhen-xin/tv-box/raw/main/update.json"
-private const val USER_AGENT = "TVBox-Android"
+private const val UPDATE_MANIFEST_URL = UpdateMirrors.LAN_MANIFEST_URL
+private const val USER_AGENT = "Xiuchang-Android"
 
 @Serializable
 private data class PendingSystemDownload(
@@ -294,5 +305,11 @@ private data class PendingSystemDownload(
 )
 
 private fun UpdateManifestDto.toDomain() = AppUpdate(
-    versionCode, versionName, apkUrl, apkSha256, apkSize, force, changelog,
+    versionCode = versionCode,
+    versionName = versionName,
+    apkUrl = apkUrl.ifBlank { url },
+    apkSha256 = apkSha256,
+    apkSize = if (apkSize > 0) apkSize else size,
+    force = force,
+    changelog = changelog,
 )

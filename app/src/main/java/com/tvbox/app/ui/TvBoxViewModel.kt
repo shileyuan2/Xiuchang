@@ -229,6 +229,7 @@ class TvBoxViewModel(
 
     init {
         restorePendingUpdateDownload()
+        checkForUpdateOnLaunch()
         val defaultApiLineId = repository.apiLines.firstOrNull()?.id.orEmpty()
         _state.update {
             it.copy(
@@ -989,6 +990,31 @@ class TvBoxViewModel(
         }
     }
 
+    /**
+     * 启动时静默检查一次更新：有新版本就在后台直接下载，不弹窗、不打断播放。
+     * 下载完成后不自动拉起安装器，等用户自己点「安装更新」。
+     */
+    private fun checkForUpdateOnLaunch() {
+        if (_state.value.updateDownloading || _state.value.updateDownloadedApkPath != null) return
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            val update = runCatching {
+                appUpdateRepository.checkForUpdate(BuildConfig.VERSION_CODE.toLong())
+            }.getOrNull() ?: return@launch
+            val current = _state.value
+            if (current.updateDownloading || current.updateDownloadedApkPath != null) return@launch
+            _state.update {
+                it.copy(
+                    availableUpdate = update,
+                    updateDialogVisible = false,
+                    updateError = null,
+                    updateNotice = null,
+                )
+            }
+            startUpdateDownload()
+        }
+    }
+
     fun checkForAppUpdate(showError: Boolean = false) {
         updateJob?.cancel()
         updateJob = viewModelScope.launch {
@@ -1055,13 +1081,13 @@ class TvBoxViewModel(
                 val apkFile = appUpdateRepository.downloadUpdate(update) { progress ->
                     _state.update { it.copy(updateDownloadProgress = progress.takeIf { value -> value >= 0 }) }
                 }
-                val autoInstall = appUpdateRepository.shouldAutoInstall(apkFile.absolutePath)
+                // 只下载不自动安装：安装动作交给用户点「安装更新」。
                 val awaitingPermission = appUpdateRepository.isAwaitingInstallPermission(apkFile.absolutePath)
                 _state.update {
                     it.copy(updateDownloading = false, updateDownloadProgress = 100,
                         updateDownloadedApkPath = apkFile.absolutePath,
                         updateAwaitingInstallPermission = awaitingPermission,
-                        updateAutoInstallPath = apkFile.absolutePath.takeIf { autoInstall }, updateError = null)
+                        updateAutoInstallPath = null, updateError = null)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

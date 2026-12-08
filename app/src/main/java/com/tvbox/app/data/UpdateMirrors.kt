@@ -23,17 +23,25 @@ object UpdateMirrors {
 
     private const val TAG = "XiuchangUpdate"
 
-    /** 自有更新源：本机内网共享目录 + HTTP 服务提供的 version.json。 */
+    /**
+     * 首选更新源：家里 NAS 上的 AppHub 私有更新服务（nginx 容器，端口 8090）。
+     * 清单 schema：versionName / versionCode / url / size / notes / releaseAt。
+     * 仅局域网可达，NAS 虚拟机开机才可用。
+     */
+    const val NAS_MANIFEST_URL = "http://192.168.1.105:8090/xiuchang/latest.json"
+
+    /** 旧自有更新源：本机内网共享目录 + HTTP 服务提供的 version.json。 */
     const val LAN_MANIFEST_URL = "http://192.168.1.113:8899/version.json"
 
     /** 云端更新源：GitHub 仓库根目录的版本清单。 */
     const val GITHUB_MANIFEST_RAW = "https://raw.githubusercontent.com/shileyuan2/Xiuchang/main/version.json"
 
     /**
-     * 版本清单候选。GitHub 直连排第一，不通时落到国内代理 / jsdelivr，内网源作兜底。
-     * 并发探测，取先拿到有效清单的那份。
+     * 版本清单候选。NAS AppHub 排第一（家里网内最快），GitHub 与国内代理作外网兜底，
+     * 旧内网 8899 源最后。并发探测，取拿到的最新那份清单。
      */
     val manifestUrls: List<String> = listOf(
+        NAS_MANIFEST_URL,
         GITHUB_MANIFEST_RAW,
         "https://cdn.jsdelivr.net/gh/shileyuan2/Xiuchang@main/version.json",
         "https://fastly.jsdelivr.net/gh/shileyuan2/Xiuchang@main/version.json",

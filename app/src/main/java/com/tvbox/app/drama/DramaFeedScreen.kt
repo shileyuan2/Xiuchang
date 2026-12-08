@@ -1,5 +1,8 @@
 package com.tvbox.app.drama
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.pager.VerticalPager
@@ -57,12 +61,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.tvbox.app.FullscreenPlayerActivity
 
 private val Accent = Color(0xFFFF2C55)
 private val SheetColor = Color(0xFF141414)
@@ -93,6 +99,29 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     var showEpisodes by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var resumeOnReturn by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(PlayPrefs.speed(context)) }
+    var showSpeed by remember { mutableStateOf(false) }
+    // 记住 PlayerView，拿到片源真实宽高后按横/竖屏切缩放模式。
+    var playerView by remember { mutableStateOf<PlayerView?>(null) }
+    // 当前片源是否横屏；只有横屏才给「全屏观看」入口。
+    var landscapeVideo by remember { mutableStateOf(false) }
+    var currentUrl by remember { mutableStateOf("") }
+    // 播放页的文字层（顶部导航、剧名/集数/简介、右侧按钮、进度条）默认全部隐藏，轻点才浮现。
+    var uiVisible by remember { mutableStateOf(false) }
+
+    val fullscreenLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val position = result.data?.getLongExtra(FullscreenPlayerActivity.EXTRA_POSITION, -1L) ?: -1L
+        if (position >= 0) exo.seekTo(position)
+        exo.playWhenReady = true
+    }
+
+    // 倍速：改一次就写回播放器和本地偏好，换集也不会丢。
+    LaunchedEffect(speed, exo) {
+        exo.setPlaybackParameters(PlaybackParameters(speed))
+        PlayPrefs.setSpeed(context, speed)
+    }
 
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
@@ -103,10 +132,33 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                         failedKey = null
                     }
                     Player.STATE_ENDED -> {
-                        val next = pagerState.currentPage + 1
-                        if (next < feedItems.size) scope.launch { pagerState.animateScrollToPage(next) }
+                        // 自动连播：播完立刻翻下一页（同剧下一集，大结局后接下一部剧）。
+                        // 注意这里必须实时读 vm.items —— 监听器只注册一次，捕获的列表是加载前的空值。
+                        scope.launch {
+                            val next = pagerState.currentPage + 1
+                            var tries = 0
+                            while (next >= vm.items.size && tries < 6) {
+                                vm.loadMore()
+                                kotlinx.coroutines.delay(400)
+                                tries++
+                            }
+                            if (next < vm.items.size) pagerState.animateScrollToPage(next)
+                        }
                     }
                 }
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                // 横屏片源要完整显示（上下留黑边，FIT）；只有竖屏片源才铺满裁切（ZOOM）。
+                // 之前固定 ZOOM，16:9 的片在竖屏容器里被放大到只剩中间一条，看着就像变成竖屏。
+                val target = if (videoSize.width > 0 && videoSize.width > videoSize.height) {
+                    landscapeVideo = true
+                    AspectRatioFrameLayout.RESIZE_MODE_FIT
+                } else {
+                    landscapeVideo = false
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                }
+                playerView?.resizeMode = target
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -144,8 +196,11 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     // 当前页有变化就换地址；换页瞬间把旧画面的状态全部清掉。
     LaunchedEffect(currentPage, feedItems.size) {
         val item = feedItems.getOrNull(currentPage) ?: return@LaunchedEffect
+        DramaHistory.save(context, item.drama, item.ep)
         val key = item.key
         currentKeyState.value = key
+        showSpeed = false
+        uiVisible = false
         readyKey = null
         failedKey = null
         progress = 0f
@@ -158,6 +213,7 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         exo.playWhenReady = true
+        currentUrl = url
         // 顺手把下一页的地址也取了，滑过去不用再等接口。
         launch {
             feedItems.getOrNull(currentPage + 1)?.let { next -> vm.streamFor(next.drama.id, next.ep) }
@@ -187,6 +243,7 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    playerView = this
                 }
             },
             update = { it.player = exo },
@@ -206,10 +263,20 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                 failed = item != null && failedKey == item.key,
                 paused = !isPlaying,
                 progress = if (page == currentPage) progress else 0f,
+                speed = speed,
+                controlsVisible = uiVisible && page == currentPage,
                 onTap = {
-                    if (exo.isPlaying) exo.pause() else exo.play()
+                    // 轻点一次：暂停 + 浮出文字层；再轻点：收起文字层并继续播。
+                    if (uiVisible) {
+                        uiVisible = false
+                        exo.play()
+                    } else {
+                        uiVisible = true
+                        exo.pause()
+                    }
                 },
                 onSelectEpisodes = { showEpisodes = true },
+                onSpeedClick = { showSpeed = !showSpeed },
                 onRetry = {
                     currentKeyState.value = null
                     readyKey = null
@@ -220,14 +287,62 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
             )
         }
 
-        TopBar(
-            sort = vm.sort,
-            onSort = { key ->
-                vm.switchSort(key)
-                scope.launch { pagerState.scrollToPage(0) }
-            },
+        // 横屏片才出现「全屏观看」：点了转横屏全屏，退出时把进度带回来。
+        if (landscapeVideo && currentUrl.isNotBlank() && uiVisible) {
+            Text(
+                text = "⛶ 全屏观看",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 12.dp, top = 10.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable {
+                        val position = exo.currentPosition
+                        exo.pause()
+                        fullscreenLauncher.launch(
+                            Intent(context, FullscreenPlayerActivity::class.java).apply {
+                                putExtra(FullscreenPlayerActivity.EXTRA_URL, currentUrl)
+                                putExtra(FullscreenPlayerActivity.EXTRA_POSITION, position)
+                                putExtra(FullscreenPlayerActivity.EXTRA_SPEED, speed)
+                            },
+                        )
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+
+        if (showSpeed) {
+            SpeedPanel(
+                current = speed,
+                onPick = {
+                    speed = it
+                    showSpeed = false
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 96.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
-        )
+        ) {
+            TopBar(
+                sort = vm.sort,
+                onSort = { key ->
+                    vm.switchSort(key)
+                    scope.launch { pagerState.scrollToPage(0) }
+                },
+                modifier = Modifier,
+            )
+        }
 
         if (feedItems.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -326,8 +441,11 @@ private fun FeedPage(
     failed: Boolean,
     paused: Boolean,
     progress: Float,
+    speed: Float,
+    controlsVisible: Boolean,
     onTap: () -> Unit,
     onSelectEpisodes: () -> Unit,
+    onSpeedClick: () -> Unit,
     onRetry: () -> Unit,
 ) {
     if (item == null) {
@@ -348,10 +466,9 @@ private fun FeedPage(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                AsyncImage(
-                    model = item.drama.cover,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                DramaCover(
+                    url = item.drama.cover,
+                    title = item.drama.title,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -414,7 +531,7 @@ private fun FeedPage(
             }
         }
 
-        if (active) {
+        if (active && controlsVisible) {
             // 顶部和底部的压暗，保证白字在亮画面上也能看清。
             Box(
                 Modifier
@@ -481,6 +598,8 @@ private fun FeedPage(
             ) {
                 CircleAction(label = "选集", glyph = "☰", onClick = onSelectEpisodes)
                 Spacer(Modifier.height(18.dp))
+                CircleAction(label = speedLabel(speed), glyph = "»", onClick = onSpeedClick)
+                Spacer(Modifier.height(18.dp))
                 CircleAction(
                     label = formatCount(item.drama.hot),
                     glyph = "♨",
@@ -506,6 +625,38 @@ private fun FeedPage(
         }
     }
 }
+
+@Composable
+private fun SpeedPanel(current: Float, onPick: (Float) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SpeedOptions.forEach { option ->
+            val selected = kotlin.math.abs(option - current) < 0.01f
+            Text(
+                text = if (option == 1f) "1.0x" else "${option}x",
+                color = if (selected) Color.White else Color(0xFFBBBBBB),
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (selected) Accent else Color.Transparent)
+                    .clickable { onPick(option) }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            )
+            Spacer(Modifier.width(2.dp))
+        }
+    }
+}
+
+private val SpeedOptions = listOf(0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+
+private fun speedLabel(value: Float): String =
+    if (value == value.toInt().toFloat()) "${value.toInt()}.0x" else "${value}x"
 
 @Composable
 private fun CircleAction(label: String, glyph: String, onClick: () -> Unit) {

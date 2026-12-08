@@ -1,14 +1,13 @@
 {
-  "versionCode": 18,
-  "versionName": "0.4.4",
-  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.4/xiuchang_v0.4.4.apk",
-  "apkSha256": "549fde5e2e4757dea2a4606be1dec38c6789b85f0eaa06277b38f2eced45ed7c",
+  "versionCode": 19,
+  "versionName": "0.4.5",
+  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.5/xiuchang_v0.4.5.apk",
+  "apkSha256": "33f7367f94a64491f9d23c7b725a44de5814c5e96682849a3ffb937d689a6307",
   "apkSize": 4722350,
   "force": false,
   "changelog": [
-    "自动连播修好了：播完一集自动接下一集，大结局接下一部剧",
-    "播放页文字层（顶部导航、剧名集数简介、右侧按钮、进度条、全屏入口）默认隐藏",
-    "轻点屏幕暂停并浮出文字，再轻点收起继续播",
-    "更新源切到 GitHub：raw 清单 + Release 资产，含 jsdelivr / gh-proxy 国内镜像兜底"
+    "对接家里 NAS 的 AppHub 更新服务（192.168.1.105:8090），局域网内秒级检查更新",
+    "兼容 AppHub 的 latest.json 清单格式（url/size/notes 字段）",
+    "NAS 不在线时自动回落 GitHub 源"
   ]
 }

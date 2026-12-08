@@ -30,7 +30,22 @@ data class Drama(
     val description: String,
     val durationSeconds: Int,
     val author: String,
+    val createdAt: String = "",
+    val commentCount: Long = 0,
 ) {
+    /** 列表页角标用：上线不到 45 天算新剧。 */
+    val isFresh: Boolean
+        get() {
+            val day = createdAt.take(10)
+            if (day.length < 10) return false
+            return runCatching {
+                val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA)
+                    .parse(day) ?: return false
+                val days = (System.currentTimeMillis() - date.time) / 86_400_000L
+                days in 0..45
+            }.getOrDefault(false)
+        }
+
     val episodeTotal: Int get() = episodeCount.coerceAtLeast(1)
 }
 
@@ -65,6 +80,24 @@ class HuangguoApi(
             val raw = get("$baseUrl/api/videos?page=$page&size=$size&sort=$sort")
             parseItems(raw)
         }
+
+    /** 题材分组：`GET /api/tags`，返回 categories[].tags[]，用来做筛选面板的选项。 */
+    suspend fun tagGroups(): List<TagGroup> = withContext(Dispatchers.IO) {
+        val raw = get("$baseUrl/api/tags") ?: return@withContext emptyList()
+        val data = runCatching { json.parseToJsonElement(raw).jsonObject.get("data")?.jsonObjectOrNull() }
+            .getOrNull() ?: return@withContext emptyList()
+        val cats = data["categories"]?.jsonArrayOrNull() ?: return@withContext emptyList()
+        cats.mapNotNull { element ->
+            val obj = element.jsonObjectOrNull() ?: return@mapNotNull null
+            val code = obj.str("code").orEmpty()
+            val name = obj.str("name") ?: return@mapNotNull null
+            val tags = obj["tags"]?.jsonArrayOrNull()
+                ?.mapNotNull { it.jsonObjectOrNull()?.str("name") }
+                .orEmpty()
+                .distinct()
+            if (tags.isEmpty()) null else TagGroup(code, name, tags)
+        }
+    }
 
     suspend fun search(keyword: String, page: Int = 1): List<Drama> = withContext(Dispatchers.IO) {
         val q = java.net.URLEncoder.encode(keyword, "UTF-8")
@@ -149,6 +182,8 @@ class HuangguoApi(
             description = str("description") ?: str("overview") ?: "",
             durationSeconds = int("duration"),
             author = this["author"]?.jsonObjectOrNull()?.str("name").orEmpty(),
+            createdAt = str("created_at").orEmpty(),
+            commentCount = long("comment_count"),
         )
     }
 

@@ -8,13 +8,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
-        android:name="android.software.leanback"
-        android:required="false" />
-    <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
     <application
+        android:name=".XiuchangApp"
         android:allowBackup="false"
         android:banner="@drawable/app_banner_yono"
         android:icon="@mipmap/ic_launcher"
@@ -42,17 +40,33 @@
             android:name=".GateActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:exported="true"
-            android:screenOrientation="landscape"
+            android:screenOrientation="portrait"
             android:theme="@style/Theme.TVBox">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".DiscoveryActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.TVBox" />
+        <activity
+            android:name=".SettingsActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.TVBox" />
+        <activity
+            android:name=".RecommendActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.TVBox" />
         <activity
             android:name=".DramaActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
@@ -61,13 +75,11 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.TVBox" />
         <activity
-            android:name=".MainActivity"
+            android:name=".FullscreenPlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
-            android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTask"
-            android:screenOrientation="unspecified"
-            android:taskAffinity=".hg" />
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.TVBox" />
     </application>
 
 </manifest>

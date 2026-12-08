@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,7 +18,7 @@ import com.tvbox.app.ui.theme.TVBoxTheme
 /**
  * 启动伪装页。真实界面的入口是一串方向键口令，遥控器上没有任何数字键也能用。
  */
-class GateActivity : ComponentActivity() {
+class GateActivity : HomeSwipeActivity() {
 
     private var progress = 0
     private var lastInputAt = 0L
@@ -90,17 +89,8 @@ class GateActivity : ComponentActivity() {
         overridePendingTransition(0, 0)
     }
 
-    /** 伪装页按桌面键，直接回到电视自己的桌面。 */
-    private fun goHome() {
-        val home = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(home) }.onFailure { moveTaskToBack(true) }
-    }
-
     private fun openApp() {
-        startActivity(Intent(this, DramaActivity::class.java))
+        startActivity(Intent(this, DiscoveryActivity::class.java))
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)

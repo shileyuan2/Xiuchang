@@ -32,6 +32,9 @@ class DramaFeedViewModel : ViewModel() {
     private var endReached = false
     private var started = false
 
+    /** 从找剧页点进来时只播这一部；0 表示全站流。 */
+    private var singleDramaId = 0
+
     /** 播放地址现取现播，用锁串行化，避免同一集被并发请求多份。 */
     private val resolveLock = Mutex()
     private val streamCache = mutableMapOf<String, Pair<String, Long>>()
@@ -45,6 +48,28 @@ class DramaFeedViewModel : ViewModel() {
         items = emptyList()
         error = null
         loadMore()
+    }
+
+    /** 只播一部剧：拉详情，按集数铺满竖向流。 */
+    fun openDrama(id: Int) {
+        if (id <= 0) return
+        singleDramaId = id
+        started = true
+        page = 0
+        endReached = true
+        items = emptyList()
+        error = null
+        loading = true
+        viewModelScope.launch {
+            val drama = runCatching { api.detail(id) }.getOrNull()
+            if (drama == null) {
+                loading = false
+                error = "这部剧没打开，点一下重试"
+                return@launch
+            }
+            items = (1..drama.episodeTotal).map { ep -> FeedItem(drama, ep) }
+            loading = false
+        }
     }
 
     fun switchSort(sortKey: String) {
@@ -73,6 +98,10 @@ class DramaFeedViewModel : ViewModel() {
     }
 
     fun retry() {
+        if (singleDramaId > 0) {
+            openDrama(singleDramaId)
+            return
+        }
         if (items.isEmpty()) {
             started = false
             start(sort)

@@ -1,4 +1,4 @@
-﻿package com.tvbox.app.data
+package com.tvbox.app.data
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,7 +10,7 @@ import android.content.Intent
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.tvbox.app.MainActivity
+import com.tvbox.app.DiscoveryActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -137,11 +137,11 @@ class UpdateDownloadService : Service() {
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     private fun notification(received: Long, total: Long): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+        val open = PendingIntent.getActivity(this, 0, Intent(this, DiscoveryActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val progress = if (total > 0) ((received * 100) / total).toInt().coerceIn(0, 99) else 0
         return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("HGTV 更新下载").setContentText(if (total > 0) "$progress%" else "正在下载")
+            .setContentTitle("秀场更新下载").setContentText(if (total > 0) "$progress%" else "正在下载")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, progress, total <= 0).build()
     }

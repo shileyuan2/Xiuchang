@@ -6,16 +6,19 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
- * 只处理图床域名，视频 m3u8/ts 完全不动（那些是分片，不能整包读进内存）。
+ * 图床密文解密。
+ *
+ * 黄果的图床换过域名：pic.adjykj.com → pic.gwvoos.com，密钥和算法没变，但按域名白名单
+ * 判断会漏掉新域名，密文交给 Coil 解码失败，整站封面就变成白块/首字占位。
+ * 所以这里不再认域名，统一按"响应不是正常图片格式就试一次解密"来处理：
+ * 正常 JPEG/PNG 直接透传，解不出来也原样透传，不会误伤别的图。
+ * 视频 m3u8/ts 不走这个 ImageLoader，不受影响。
  */
 class CryptoImageInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
         if (!response.isSuccessful) return response
-
-        val host = chain.request().url.host
-        if (!host.contains("adjykj.com")) return response
 
         val body = response.body ?: return response
         val type = body.contentType()?.toString().orEmpty()

@@ -45,8 +45,8 @@ android {
         applicationId = "com.xiuchang.tv"
         minSdk = 28
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.4.6"
+        versionCode = 21
+        versionName = "0.4.7"
         buildConfigField("String", "PLATFORM_LIVE_SERVICE_URL", platformLiveServiceUrl.toBuildConfigString())
     }
 

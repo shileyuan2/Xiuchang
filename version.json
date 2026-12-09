@@ -1,12 +1,12 @@
 {
-  "versionCode": 21,
-  "versionName": "0.4.7",
-  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.7/xiuchang_v0.4.7.apk",
-  "apkSha256": "ff2cc3de7d69e9d282e27f438df6f2bf5f03d88722592ee691970ac7231d4e10",
+  "versionCode": 22,
+  "versionName": "0.4.8",
+  "apkUrl": "https://github.com/shileyuan2/Xiuchang/releases/download/v0.4.8/xiuchang_v0.4.8.apk",
+  "apkSha256": "ca6fd619593dd7522d52252ca6301b92da6631957f071dcd94ab13e064950748",
   "apkSize": 4722350,
   "force": false,
   "changelog": [
-    "修复封面/剧照全部显示为灰块：源站图床由 pic.adjykj.com 换成 pic.gwvoos.com",
-    "封面解密不再依赖域名白名单，后续图床再换域名也不会整站白块"
+    "修复：暂停后回桌面，后台过一会又自己出声（列表加载完会重新点火播放，且手动暂停没被记住）",
+    "修复：封面磁盘缓存里存的还是旧密文，加版本前缀强制重新下载，封面恢复显示"
   ]
 }

@@ -112,6 +112,12 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     var showEpisodes by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var resumeOnReturn by remember { mutableStateOf(false) }
+    // 界面是否在前台：退到桌面后后台的分页/刷新绝不能再把播放器点火。
+    var foreground by remember { mutableStateOf(true) }
+    // 用户是否自己点过暂停。手动暂停过，切后台再回来就保持暂停，不能自动续播。
+    var userPaused by remember { mutableStateOf(false) }
+    // 已经 prepare 过的片源 key，防止列表长度变化时把同一集从头重播。
+    var preparedKey by remember { mutableStateOf<String?>(null) }
     var speed by remember { mutableFloatStateOf(PlayPrefs.speed(context)) }
     var showSpeed by remember { mutableStateOf(false) }
     // 记住 PlayerView，拿到片源真实宽高后按横/竖屏切缩放模式。
@@ -129,6 +135,7 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     ) { result ->
         val position = result.data?.getLongExtra(FullscreenPlayerActivity.EXTRA_POSITION, -1L) ?: -1L
         if (position >= 0) exo.seekTo(position)
+        userPaused = false
         exo.playWhenReady = true
     }
 
@@ -147,6 +154,8 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                         failedKey = null
                     }
                     Player.STATE_ENDED -> {
+                        // 后台不自动连播：回到前台再让用户接着看，免得在桌面里偷偷翻集。
+                        if (!foreground) return
                         // 自动连播：播完立刻翻下一页（同剧下一集，大结局后接下一部剧）。
                         // 注意这里必须实时读 vm.items —— 监听器只注册一次，捕获的列表是加载前的空值。
                         scope.launch {
@@ -194,11 +203,17 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     DisposableEffect(lifecycleOwner, exo) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    resumeOnReturn = exo.isPlaying
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    foreground = false
+                    resumeOnReturn = exo.isPlaying && !userPaused
                     exo.pause()
                 }
-                Lifecycle.Event.ON_RESUME -> if (resumeOnReturn) exo.play()
+                Lifecycle.Event.ON_RESUME -> {
+                    foreground = true
+                    // 只有"用户没手动暂停、且离开前本来在播"才恢复；手动暂停的保持暂停。
+                    if (resumeOnReturn && !userPaused) exo.play()
+                    resumeOnReturn = false
+                }
                 else -> Unit
             }
         }
@@ -209,11 +224,17 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
     val currentPage = pagerState.currentPage
 
     // 当前页有变化就换地址；换页瞬间把旧画面的状态全部清掉。
-    LaunchedEffect(currentPage, feedItems.size) {
+    // key 不再带 feedItems.size —— 后台分页把列表变长时这个 effect 会重跑，导致后台重新开播。
+    // 现在只有"当前这一条真的变了"才会换源，并且已经在放的同一条直接跳过。
+    LaunchedEffect(currentPage, feedItems.isNotEmpty()) {
         val item = feedItems.getOrNull(currentPage) ?: return@LaunchedEffect
-        DramaHistory.save(context, item.drama, item.ep)
         val key = item.key
+        if (preparedKey == key && currentKeyState.value == key) return@LaunchedEffect
+        DramaHistory.save(context, item.drama, item.ep)
         currentKeyState.value = key
+        preparedKey = key
+        // 换到新的一集/新的一部，默认就是"用户在播"，清掉手动暂停标记。
+        userPaused = false
         showSpeed = false
         uiVisible = false
         readyKey = null
@@ -227,7 +248,8 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
         }
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
-        exo.playWhenReady = true
+        // 不在前台就只准备、不出声；回到前台再由用户/生命周期决定要不要播。
+        exo.playWhenReady = foreground && !userPaused
         currentUrl = url
         // 顺手把下一页的地址也取了，滑过去不用再等接口。
         launch {
@@ -284,9 +306,11 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                     // 轻点一次：暂停 + 浮出文字层；再轻点：收起文字层并继续播。
                     if (uiVisible) {
                         uiVisible = false
+                        userPaused = false
                         exo.play()
                     } else {
                         uiVisible = true
+                        userPaused = true
                         exo.pause()
                     }
                 },
@@ -297,6 +321,7 @@ fun DramaFeedScreen(vm: DramaFeedViewModel) {
                     readyKey = null
                     failedKey = null
                     // 触发重新播放：把当前页重置一下即可，effect 里会重新取地址。
+                    preparedKey = null
                     scope.launch { pagerState.animateScrollToPage(page) }
                 },
             )

@@ -111,6 +111,12 @@ fun RecommendFeedScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
     var resumeOnReturn by remember { mutableStateOf(false) }
+    // 界面是否在前台：退到桌面后后台分页不能再把播放器点火。
+    var foreground by remember { mutableStateOf(true) }
+    // 用户自己点过暂停就记住，切后台再回来保持暂停。
+    var userPaused by remember { mutableStateOf(false) }
+    // 已 prepare 过的片源，列表长度变化时不要重播同一部。
+    var preparedKey by remember { mutableStateOf<String?>(null) }
 
     var mark by remember { mutableStateOf(DramaHistory.load(context)) }
     var showComments by remember { mutableStateOf(false) }
@@ -131,6 +137,8 @@ fun RecommendFeedScreen(
                         failedKey = null
                     }
                     Player.STATE_ENDED -> {
+                        // 后台不自动翻下一部，回到前台再让用户接着看。
+                        if (!foreground) return
                         // 一部剧的片段播完就往下滑到下一部；设置里关掉就停在原地。
                         if (!autoNext) return
                         val next = pagerState.currentPage + 1
@@ -157,13 +165,16 @@ fun RecommendFeedScreen(
     DisposableEffect(lifecycleOwner, exo) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    resumeOnReturn = exo.isPlaying
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    foreground = false
+                    resumeOnReturn = exo.isPlaying && !userPaused
                     exo.pause()
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    foreground = true
                     mark = DramaHistory.load(context)
-                    if (resumeOnReturn) exo.play()
+                    if (resumeOnReturn && !userPaused) exo.play()
+                    resumeOnReturn = false
                 }
                 else -> Unit
             }
@@ -174,11 +185,15 @@ fun RecommendFeedScreen(
 
     val currentPage = pagerState.currentPage
 
-    LaunchedEffect(currentPage, dramas.size) {
+    // key 不再带 dramas.size：后台分页把列表变长时重跑 effect 会在桌面里偷偷开播。
+    LaunchedEffect(currentPage, dramas.isNotEmpty()) {
         val drama = dramas.getOrNull(currentPage) ?: return@LaunchedEffect
         val ep = episodeFor(drama, mark)
         val key = "${drama.id}:$ep"
+        if (preparedKey == key && currentKeyState.value == key) return@LaunchedEffect
         currentKeyState.value = key
+        preparedKey = key
+        userPaused = false
         readyKey = null
         failedKey = null
         progress = 0f
@@ -190,7 +205,8 @@ fun RecommendFeedScreen(
         }
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
-        exo.playWhenReady = true
+        // 不在前台就只准备、不出声。
+        exo.playWhenReady = foreground && !userPaused
         launch {
             dramas.getOrNull(currentPage + 1)?.let { next ->
                 vm.streamFor(next.id, episodeFor(next, mark))
@@ -245,7 +261,15 @@ fun RecommendFeedScreen(
                 progress = if (page == currentPage) progress else 0f,
                 liked = drama != null && (vm.liked[drama.id] ?: false),
                 collected = drama != null && (vm.collected[drama.id] ?: false),
-                onTap = { if (exo.isPlaying) exo.pause() else exo.play() },
+                onTap = {
+                    if (exo.isPlaying) {
+                        userPaused = true
+                        exo.pause()
+                    } else {
+                        userPaused = false
+                        exo.play()
+                    }
+                },
                 onToggleLike = { drama?.let { vm.toggleLike(it.id) } },
                 onToggleCollect = {
                     drama?.let {
@@ -281,6 +305,7 @@ fun RecommendFeedScreen(
                     currentKeyState.value = null
                     readyKey = null
                     failedKey = null
+                    preparedKey = null
                     scope.launch { pagerState.animateScrollToPage(page) }
                 },
             )

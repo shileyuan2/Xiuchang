@@ -35,7 +35,9 @@ fun DramaCover(
 ) {
     // 源站每次返回的封面都带新的 auth_key，Coil 按 URL 做缓存键会导致每次刷新全部重下。
     // 去掉 query 当缓存键，同一张图只下一次。
-    val cacheKey = url.substringBefore('?')
+    // 但 0.4.6 及更早版本把图床返回的「加密密文」原样写进了磁盘缓存，用同一个 key 命中就是
+    // 一堆解不开的字节，封面照样白块。所以这里加一个版本前缀，强制丢掉老缓存重新下载。
+    val cacheKey = "img2:" + url.substringBefore('?')
     val request = ImageRequest.Builder(LocalContext.current)
         .data(url)
         .memoryCacheKey(cacheKey)
